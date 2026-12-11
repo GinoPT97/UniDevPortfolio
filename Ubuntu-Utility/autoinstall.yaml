@@ -82,6 +82,32 @@ autoinstall:
     - libreoffice-l10n-it
     - libreoffice-help-it
 
+    # --- Strumenti CLI e diagnostica ---
+    - adb
+    - fzf
+    - ncdu
+    - wavemon
+    - smartmontools
+    - dislocker
+    - xvfb
+    - yt-dlp
+
+    # --- Build e Python ---
+    - sqlite3
+    - pkg-config
+    - autoconf
+    - automake
+    - libtool
+    - bison
+    - flex
+    - python3-pip
+    - python3-venv
+    - python3-tk
+
+  # Driver proprietari (NVIDIA 580-open su questo PC)
+  drivers:
+    install: true
+
   # ---------------------------------------------------------------------------
   # Comandi post-installazione
   # ---------------------------------------------------------------------------
@@ -92,9 +118,26 @@ autoinstall:
 
     # --- Git ---
     - curtin in-target -- apt install -y git-lfs
-    - curtin in-target -- git lfs install
-    - curtin in-target -- git config --global user.email "g.pandozzitrani@studenti.unina.it"
-    - curtin in-target -- git config --global user.name "kenobi1797"
+    # git config va fatto per l'utente reale (uid 1000), non per root
+    - >-
+      curtin in-target -- bash -c 'USER_NAME=$(getent passwd 1000 | cut -d: -f1); su - "$USER_NAME" -c "
+      git lfs install &&
+      git config --global user.email g.pandozzitrani@studenti.unina.it &&
+      git config --global user.name kenobi1797 &&
+      git config --global core.autocrlf input &&
+      git config --global pull.rebase false &&
+      git config --global merge.conflictstyle diff3 &&
+      git config --global url.git@github.com:.insteadOf https://github.com/"'
+
+    # --- Claude Desktop (repo apt ufficiale; chiave pubblica salvata in Ubuntu-Utility/keys) ---
+    - curtin in-target -- bash -c 'wget -qO /usr/share/keyrings/claude-desktop-archive-keyring.asc https://raw.githubusercontent.com/GinoPT97/UniDevPortfolio/main/Ubuntu-Utility/keys/claude-desktop-archive-keyring.asc'
+    - curtin in-target -- bash -c 'echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main" > /etc/apt/sources.list.d/claude-desktop.list'
+    - curtin in-target -- apt update
+    - curtin in-target -- apt install -y claude-desktop
+
+    # --- Configurazione di sistema (journal limitato, niente kvm_amd su CPU Intel) ---
+    - curtin in-target -- bash -c 'mkdir -p /etc/systemd/journald.conf.d && printf "[Journal]\nSystemMaxUse=200M\n" > /etc/systemd/journald.conf.d/99-limite.conf'
+    - curtin in-target -- bash -c 'printf "blacklist kvm_amd\ninstall kvm_amd /bin/false\n" > /etc/modprobe.d/blacklist-kvm-amd.conf && update-initramfs -u'
 
     # --- PostgreSQL ---
     - curtin in-target -- bash -c "sudo -u postgres psql -c \"ALTER USER postgres WITH PASSWORD 'postgres';\""
